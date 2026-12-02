@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Environment variables (สำคัญมาก ห้ามเอาขึ้นเด็ดขาด)
+.env
+.env.*
+
+# Build outputs
+dist/
+build/
+.next/
+
+# Logs & OS files
+*.log
+.DS_Store

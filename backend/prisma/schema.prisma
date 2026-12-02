@@ -1,0 +1,120 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+model User {
+  id           String            @id @default(uuid())
+  email        String            @unique
+  passwordHash String?
+  name         String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  memberships  WorkspaceMember[]
+}
+
+model Workspace {
+  id               String              @id @default(uuid())
+  name             String
+  businessType     String              @default("CLINIC")
+  tonePrompt       String              @db.Text
+  guardrailRules   String?             @db.Text
+  subscriptionTier String              @default("FREE")
+  remainingCredits Int                 @default(50)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  members          WorkspaceMember[]
+  documents        KnowledgeDocument[]
+  channels         Channel[]
+  reviews          Review[]
+}
+
+model WorkspaceMember {
+  id          String    @id @default(uuid())
+  userId      String
+  workspaceId String
+  role        String    @default("ADMIN")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+}
+
+model KnowledgeDocument {
+  id          String          @id @default(uuid())
+  workspaceId String
+  title       String
+  fileUrl     String?
+  status      String          @default("PROCESSING")
+  createdAt   DateTime        @default(now())
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chunks      DocumentChunk[]
+}
+
+model DocumentChunk {
+  id         String                       @id @default(uuid())
+  documentId String
+  content    String                       @db.Text
+  embedding  Unsupported("vector(1536)")?
+  document   KnowledgeDocument            @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model Channel {
+  id            String         @id @default(uuid())
+  workspaceId   String
+  platform      String
+  channelName   String
+  externalId    String
+  accessToken   String         @db.Text
+  webhookSecret String?
+  isAutoReply   Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+}
+
+model Conversation {
+  id                 String    @id @default(uuid())
+  channelId          String
+  customerExternalId String
+  customerName       String?
+  status             String    @default("OPEN")
+  isAutoPilot        Boolean   @default(false)
+  updatedAt          DateTime  @updatedAt
+  channel            Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  messages           Message[]
+
+  @@unique([channelId, customerExternalId])
+}
+
+model Message {
+  id               String       @id @default(uuid())
+  conversationId   String
+  senderType       String
+  content          String       @db.Text
+  aiSuggestedReply String?      @db.Text
+  createdAt        DateTime     @default(now())
+  conversation     Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id             String    @id @default(uuid())
+  workspaceId    String
+  source         String
+  customerName   String?
+  rating         Int
+  content        String    @db.Text
+  sentiment      String?
+  tags           String[]
+  aiDraftReplies Json?
+  finalReply     String?   @db.Text
+  status         String    @default("PENDING")
+  createdAt      DateTime  @default(now())
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
