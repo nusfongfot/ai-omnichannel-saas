@@ -12,15 +12,15 @@ export abstract class BaseRepository<TModel> {
   }
 
   async findAll(where: Record<string, any> = {}): Promise<TModel[]> {
-    return this.model.where(where).findMany();
+    return this.model.findMany({ where });
   }
 
   async findOne(where: Record<string, any>): Promise<TModel | null> {
-    return this.model.where(where).first();
+    return this.model.findFirst({ where });
   }
 
   async findById(id: string): Promise<TModel | null> {
-    return this.model.where({ id }).first();
+    return this.model.findUnique({ where: { id } });
   }
 
   async create(data: Record<string, any>): Promise<TModel> {
@@ -28,11 +28,11 @@ export abstract class BaseRepository<TModel> {
   }
 
   async update(id: string, data: Record<string, any>): Promise<TModel> {
-    return this.model.where({ id }).update({ data });
+    return this.model.update({ where: { id }, data });
   }
 
   async delete(id: string): Promise<TModel> {
-    return this.model.where({ id }).delete();
+    return this.model.delete({ where: { id } });
   }
 
   async paginate(
