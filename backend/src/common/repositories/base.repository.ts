@@ -47,33 +47,23 @@ export abstract class BaseRepository<TModel> {
     const limit = Math.max(1, Number(query.limit) || 10);
     const skip = (page - 1) * limit;
 
-    let whereClause: Record<string, any> = { ...(options.baseWhere || {}) };
+    const where: Record<string, any> = { ...(options.baseWhere || {}) };
 
-    if (
-      query.search &&
-      options.searchFields &&
-      options.searchFields.length > 0
-    ) {
-      whereClause.OR = options.searchFields.map((field) => ({
-        [field]: {
-          contains: query.search,
-          mode: 'insensitive', // ค้นหาแบบไม่สนตัวพิมพ์เล็ก-ใหญ่
-        },
+    if (query.search && options.searchFields?.length) {
+      where.OR = options.searchFields.map((field) => ({
+        [field]: { contains: query.search, mode: 'insensitive' },
       }));
     }
 
-    let queryBuilder = this.model.where(whereClause);
-    if (options.include) {
-      queryBuilder = queryBuilder.include(options.include);
-    }
-
     const [data, total] = await Promise.all([
-      queryBuilder
-        .orderBy({ [query.sortBy || 'createdAt']: query.sortOrder || 'desc' })
-        .skip(skip)
-        .take(limit)
-        .findMany(),
-      this.model.where(whereClause).count(),
+      this.model.findMany({
+        where,
+        include: options.include,
+        orderBy: { [query.sortBy || 'createdAt']: query.sortOrder || 'desc' },
+        skip,
+        take: limit,
+      }),
+      this.model.count({ where }),
     ]);
 
     return {
