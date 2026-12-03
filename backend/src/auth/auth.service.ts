@@ -17,7 +17,6 @@ export class AuthService {
 
   async loginWithGoogle(idToken: string) {
     try {
-      // 1. ตรวจสอบความถูกต้องของ Google ID Token
       const ticket = await this.googleClient.verifyIdToken({
         idToken,
         audience: process.env.GOOGLE_CLIENT_ID,
@@ -30,10 +29,8 @@ export class AuthService {
 
       const { email, name } = payload;
 
-      // 2. ค้นหา User ผ่าน UsersService
       let user = await this.usersService.findByEmail(email);
-
-      // 3. ถ้ายังไม่เคยสมัคร ให้สร้าง User ใหม่ + สร้างร้านค้าเริ่มต้นอัตโนมัติ
+      
       if (!user) {
         user = await this.usersService.create({
           email,
@@ -43,12 +40,11 @@ export class AuthService {
         await this.workspacesService.createDefaultForUser(user.id, user.name);
       }
 
-      // 4. ดึงรายการร้านค้าทั้งหมดที่ User นี้ดูแลอยู่
       const workspaces = await this.workspacesService.getUserWorkspaces(
         user.id,
       );
 
-      // 5. ออก JWT Token ของระบบเรา
+      //ออก JWT Token ของระบบเรา
       const accessToken = this.jwtService.sign({
         sub: user.id,
         email: user.email,
