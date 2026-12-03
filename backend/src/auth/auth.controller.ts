@@ -6,16 +6,18 @@ import {
   type ActiveUser,
 } from '../common/decorators/current-user.decorator';
 import { GoogleLoginDto } from './dto/google-login.dto';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('google')
-  async googleLogin(@Body('token') dto: GoogleLoginDto) {
+  async googleLogin(@Body() dto: GoogleLoginDto) {
     return this.authService.loginWithGoogle(dto.token);
   }
 
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @Get('me')
   async getProfile(@CurrentUser() user: ActiveUser) {
