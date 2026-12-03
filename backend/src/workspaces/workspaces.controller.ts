@@ -39,14 +39,12 @@ export class WorkspacesController {
     return this.workspacesService.createWorkspace(user.userId, dto);
   }
 
-  @ApiBearerAuth()
   @UseGuards(WorkspaceGuard)
   @Get(':workspaceId')
   async getWorkspace(@Param('workspaceId') workspaceId: string) {
     return this.workspacesService.getWorkspaceById(workspaceId);
   }
 
-  @ApiBearerAuth()
   @UseGuards(WorkspaceGuard)
   @Patch(':workspaceId/settings')
   async updateSettings(
