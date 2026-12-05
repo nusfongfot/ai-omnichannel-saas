@@ -59,9 +59,18 @@ export class ChatsService {
 
   async getConversationMessages(workspaceId: string, conversationId: string) {
     const conv = await this.findConversation(conversationId, workspaceId);
+    const isUnreadRemain = conv.unreadCount > 0;
+
+    if (isUnreadRemain) {
+      const updatedConv = await this.chatRepo.update(conversationId, {
+        unreadCount: 0,
+      });
+      this.chatsGateway.emitConversationUpdated(workspaceId, updatedConv);
+    }
+
     const messages = await this.chatRepo.getMessages(conversationId);
     return {
-      conversation: conv,
+      conversation: { ...conv, unreadCount: 0 },
       messages,
     };
   }
@@ -78,17 +87,20 @@ export class ChatsService {
       await this.chatRepo.update(conversationId, { isAutoPilot: false });
     }
 
-    const adminMsg = await this.chatRepo.createMessage({
-      conversationId,
-      senderType: 'ADMIN',
-      content,
-    });
+    const { message: adminMsg, updatedConversation } =
+      await this.chatRepo.createMessage({
+        conversationId,
+        senderType: 'ADMIN',
+        content,
+      });
 
     // กระจายข้อความให้แอดมินคนอื่นในร้านเห็นทันที
     this.chatsGateway.emitNewMessage(workspaceId, {
       conversationId,
       message: adminMsg,
     });
+    this.chatsGateway.emitConversationUpdated(workspaceId, updatedConversation);
+
     return adminMsg;
   }
 
@@ -139,13 +151,23 @@ export class ChatsService {
 
     // กรณีเปิด Auto-Pilot -> บันทึกข้อความลูกค้า และบันทึกคำตอบ AI ส่งออกทันที
     if (conversation.isAutoPilot) {
-      const customerMsg = await this.chatRepo.createMessage({
-        conversationId: conversation.id,
-        senderType: 'CUSTOMER',
-        content: dto.text,
-      });
+      const { message: customerMsg, updatedConversation } =
+        await this.chatRepo.createMessage({
+          conversationId: conversation.id,
+          senderType: 'CUSTOMER',
+          content: dto.text,
+        });
 
-      const aiMsg = await this.chatRepo.createMessage({
+      this.chatsGateway.emitNewMessage(workspaceId, {
+        conversationId: conversation.id,
+        message: customerMsg,
+      });
+      this.chatsGateway.emitConversationUpdated(
+        workspaceId,
+        updatedConversation,
+      );
+
+      const { message: aiMsg } = await this.chatRepo.createMessage({
         conversationId: conversation.id,
         senderType: 'AI',
         content: aiReplyText,
@@ -166,18 +188,20 @@ export class ChatsService {
     }
 
     // กรณีปิด Auto-Pilot (Co-Pilot Mode) -> เก็บคำตอบ AI ไว้ใน aiSuggestedReply รอแอดมินกดส่ง
-    const customerMsg = await this.chatRepo.createMessage({
-      conversationId: conversation.id,
-      senderType: 'CUSTOMER',
-      content: dto.text,
-      aiSuggestedReply: aiReplyText,
-    });
+    const { message: customerMsg, updatedConversation } =
+      await this.chatRepo.createMessage({
+        conversationId: conversation.id,
+        senderType: 'CUSTOMER',
+        content: dto.text,
+        aiSuggestedReply: aiReplyText,
+      });
 
     this.chatsGateway.emitNewMessage(workspaceId, {
       conversationId: conversation.id,
       message: customerMsg,
       suggestedReply: conversation.isAutoPilot ? '' : aiReplyText,
     });
+    this.chatsGateway.emitConversationUpdated(workspaceId, updatedConversation);
 
     return {
       mode: 'CO_PILOT',
