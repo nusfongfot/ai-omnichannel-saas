@@ -8,6 +8,7 @@ import { UsersModule } from './users/users.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { KnowledgeModule } from './knowledge/knowledge.module';
+import { ChatsModule } from './chats/chats.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -27,6 +28,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     WorkspacesModule,
     ReviewsModule,
     KnowledgeModule,
+    ChatsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
