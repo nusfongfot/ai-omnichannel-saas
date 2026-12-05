@@ -121,13 +121,21 @@ export class ChatRepository extends BaseRepository<Conversation> {
     content: string;
     aiSuggestedReply?: string;
   }) {
-    // อัปเดตเวลา updatedAt ของห้องแชทให้เด้งขึ้นบนสุดด้วย
-    await this.prisma.conversation.update({
+    const message = await this.prisma.message.create({ data });
+    let unreadCount: number | { increment: number } | undefined;
+
+    if (data.senderType === 'CUSTOMER') {
+      unreadCount = { increment: 1 };
+    } else if (data.senderType === 'ADMIN') {
+      unreadCount = 0;
+    }
+
+    const updatedConversation = await this.prisma.conversation.update({
       where: { id: data.conversationId },
-      data: { updatedAt: new Date() },
+      data: { updatedAt: new Date(), unreadCount },
     });
 
-    return this.prisma.message.create({ data });
+    return { message, updatedConversation };
   }
 
   async getMessages(conversationId: string, limit = 50) {
