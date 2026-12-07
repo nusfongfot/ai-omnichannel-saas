@@ -14,7 +14,7 @@ export class CreateChannelDto {
     enum: ['LINE', 'FACEBOOK', 'WEB_TEST'],
     example: 'WEB_TEST',
   })
-  @IsIn(['LINE', 'FACEBOOK', 'WEB_TEST'])
+  @IsIn(['LINE', 'FACEBOOK', 'WEB_TEST', 'INSTAGRAM'])
   platform: string;
 
   @ApiProperty({
@@ -49,6 +49,15 @@ export class CreateChannelDto {
   @IsOptional()
   @IsBoolean()
   isAutoReply?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Channel Secret จาก LINE Developers (ใช้ตรวจสอบความปลอดภัย Webhook)',
+    example: 'a1b2c3d4e5f6...',
+  })
+  @IsOptional()
+  @IsString()
+  webhookSecret?: string;
 }
 
 export class QueryConversationDto extends PaginationQueryDto {
