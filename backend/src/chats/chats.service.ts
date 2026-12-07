@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ChatRepository } from './chat.repository';
@@ -11,9 +12,31 @@ import {
   SimulateIncomingChatDto,
 } from './dto/chat.dto';
 import { ChatsGateway } from './chats.gateway';
+import { messagingApi } from '@line/bot-sdk';
+
+interface AutoPilotReplyParams {
+  workspaceId: string;
+  channel: { platform: string; accessToken: string };
+  conversationId: string;
+  customerExternalId: string;
+  customerText: string;
+  aiReplyText: string;
+  sources: any[];
+  replyToken?: string;
+}
+
+interface CoPilotReplyParams {
+  workspaceId: string;
+  conversationId: string;
+  customerText: string;
+  aiReplyText: string;
+  sources: any[];
+}
 
 @Injectable()
 export class ChatsService {
+  private readonly logger = new Logger(ChatsService.name);
+
   constructor(
     private readonly chatRepo: ChatRepository,
     private readonly knowledgeService: KnowledgeService,
@@ -29,6 +52,77 @@ export class ChatsService {
       throw new NotFoundException('ไม่พบห้องแชทนี้ในร้านค้าของคุณ');
     }
     return conv;
+  }
+
+  private async getLineCustomerName(
+    accessToken: string,
+    userId: string,
+  ): Promise<string | undefined> {
+    try {
+      const client = new messagingApi.MessagingApiClient({
+        channelAccessToken: accessToken,
+      });
+      const profile = await client.getProfile(userId);
+      return profile.displayName;
+    } catch {
+      return undefined; // กรณีลูกค้ายังไม่ได้แอดเป็นเพื่อน
+    }
+  }
+
+  async sendToLinePlatform(
+    accessToken: string,
+    customerExternalId: string,
+    text: string,
+    replyToken?: string,
+  ) {
+    try {
+      const client = new messagingApi.MessagingApiClient({
+        channelAccessToken: accessToken,
+      });
+
+      if (replyToken) {
+        await client.replyMessage({
+          replyToken,
+          messages: [{ type: 'text', text }],
+        });
+      } else {
+        await client.pushMessage({
+          to: customerExternalId,
+          messages: [{ type: 'text', text }],
+        });
+      }
+    } catch (error) {
+      this.logger.error('LINE Send Message Error:', error);
+    }
+  }
+
+  async sendToFacebookIgPlatform(
+    pageAccessToken: string,
+    recipientId: string,
+    text: string,
+  ) {
+    try {
+      const url = new URL(
+        '/v21.0/me/messages',
+        ['https://graph', 'facebook', 'com'].join('.'),
+      );
+      url.searchParams.set('access_token', pageAccessToken);
+      const response = await fetch(url.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipient: { id: recipientId },
+          message: { text },
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json();
+        this.logger.error('Facebook Send Message Error:', errData);
+      }
+    } catch (error) {
+      this.logger.error('Facebook Graph API Fetch Error:', error);
+    }
   }
 
   async createChannel(workspaceId: string, dto: CreateChannelDto) {
@@ -101,6 +195,23 @@ export class ChatsService {
     });
     this.chatsGateway.emitConversationUpdated(workspaceId, updatedConversation);
 
+    if (conv.channel.platform === 'LINE') {
+      await this.sendToLinePlatform(
+        conv.channel.accessToken,
+        conv.customerExternalId,
+        content, // ไม่ส่ง replyToken เพื่อให้ระบบใช้ pushMessage แทน
+      );
+    } else if (
+      conv.channel.platform === 'FACEBOOK' ||
+      conv.channel.platform === 'INSTAGRAM'
+    ) {
+      await this.sendAdminMessage(
+        conv.channel.accessToken,
+        conv.customerExternalId,
+        content,
+      );
+    }
+
     return adminMsg;
   }
 
@@ -118,6 +229,7 @@ export class ChatsService {
   async handleIncomingMessage(
     workspaceId: string,
     dto: SimulateIncomingChatDto,
+    replyToken?: string,
   ) {
     const channel = await this.chatRepo.findChannelById(
       dto.channelId,
@@ -127,88 +239,136 @@ export class ChatsService {
       throw new NotFoundException('ไม่พบ Channel นี้ในร้านค้าของคุณ');
     }
 
+    const customerName =
+      dto.customerName ||
+      (channel.platform === 'LINE'
+        ? await this.getLineCustomerName(
+            channel.accessToken,
+            dto.customerExternalId,
+          )
+        : undefined);
+
     const conversation = await this.chatRepo.findOrCreateConversation({
       channelId: channel.id,
       customerExternalId: dto.customerExternalId,
-      customerName: dto.customerName,
+      customerName,
       defaultAutoPilot: channel.isAutoReply,
     });
 
-    // ดึงประวัติแชท 8 ข้อความล่าสุด (ก่อนบันทึกข้อความใหม่ เพื่อไม่ให้ซ้ำกับคำถามปัจจุบัน)
     const history = await this.chatRepo.getRecentHistoryForAI(
       conversation.id,
       8,
     );
-
-    // ให้ KnowledgeService (RAG) คิดคำตอบโดยอ้างอิงเอกสาร PDF และประวัติแชท
     const aiResult = await this.knowledgeService.askKnowledge(
       workspaceId,
       dto.text,
       history,
     );
-
     const aiReplyText = aiResult.answer || 'ขออภัยค่ะ แอดมินขอตรวจสอบข้อมูลสักครู่นะคะ';
 
-    // กรณีเปิด Auto-Pilot -> บันทึกข้อความลูกค้า และบันทึกคำตอบ AI ส่งออกทันที
+    // แยกการทำงานตามโหมดของห้องแชท
     if (conversation.isAutoPilot) {
-      const { message: customerMsg, updatedConversation } =
-        await this.chatRepo.createMessage({
-          conversationId: conversation.id,
-          senderType: 'CUSTOMER',
-          content: dto.text,
-        });
-
-      this.chatsGateway.emitNewMessage(workspaceId, {
-        conversationId: conversation.id,
-        message: customerMsg,
-      });
-      this.chatsGateway.emitConversationUpdated(
+      return this.processAutoPilotReply({
         workspaceId,
-        updatedConversation,
-      );
-
-      const { message: aiMsg } = await this.chatRepo.createMessage({
+        channel,
         conversationId: conversation.id,
-        senderType: 'AI',
-        content: aiReplyText,
-      });
-
-      this.chatsGateway.emitNewMessage(workspaceId, {
-        conversationId: conversation.id,
-        message: aiMsg,
-      });
-
-      return {
-        mode: 'AUTO_PILOT',
-        conversationId: conversation.id,
-        customerMessage: customerMsg,
-        aiMessage: aiMsg,
+        customerExternalId: dto.customerExternalId,
+        customerText: dto.text,
+        aiReplyText,
         sources: aiResult.sources,
-      };
+        replyToken,
+      });
     }
 
-    // กรณีปิด Auto-Pilot (Co-Pilot Mode) -> เก็บคำตอบ AI ไว้ใน aiSuggestedReply รอแอดมินกดส่ง
+    return this.processCoPilotReply({
+      workspaceId,
+      conversationId: conversation.id,
+      customerText: dto.text,
+      aiReplyText,
+      sources: aiResult.sources,
+    });
+  }
+
+  private async processAutoPilotReply(params: AutoPilotReplyParams) {
     const { message: customerMsg, updatedConversation } =
       await this.chatRepo.createMessage({
-        conversationId: conversation.id,
+        conversationId: params.conversationId,
         senderType: 'CUSTOMER',
-        content: dto.text,
-        aiSuggestedReply: aiReplyText,
+        content: params.customerText,
       });
 
-    this.chatsGateway.emitNewMessage(workspaceId, {
-      conversationId: conversation.id,
+    this.chatsGateway.emitNewMessage(params.workspaceId, {
+      conversationId: params.conversationId,
       message: customerMsg,
-      suggestedReply: conversation.isAutoPilot ? '' : aiReplyText,
     });
-    this.chatsGateway.emitConversationUpdated(workspaceId, updatedConversation);
+    this.chatsGateway.emitConversationUpdated(
+      params.workspaceId,
+      updatedConversation,
+    );
+
+    const { message: aiMsg } = await this.chatRepo.createMessage({
+      conversationId: params.conversationId,
+      senderType: 'AI',
+      content: params.aiReplyText,
+    });
+
+    this.chatsGateway.emitNewMessage(params.workspaceId, {
+      conversationId: params.conversationId,
+      message: aiMsg,
+    });
+
+    if (params.channel.platform === 'LINE') {
+      await this.sendToLinePlatform(
+        params.channel.accessToken,
+        params.customerExternalId,
+        params.aiReplyText,
+        params.replyToken,
+      );
+    } else if (
+      params.channel.platform === 'FACEBOOK' ||
+      params.channel.platform === 'INSTAGRAM'
+    ) {
+      await this.sendToFacebookIgPlatform(
+        params.channel.accessToken,
+        params.customerExternalId,
+        params.aiReplyText,
+      );
+    }
+
+    return {
+      mode: 'AUTO_PILOT',
+      conversationId: params.conversationId,
+      customerMessage: customerMsg,
+      aiMessage: aiMsg,
+      sources: params.sources,
+    };
+  }
+
+  private async processCoPilotReply(params: CoPilotReplyParams) {
+    const { message: customerMsg, updatedConversation } =
+      await this.chatRepo.createMessage({
+        conversationId: params.conversationId,
+        senderType: 'CUSTOMER',
+        content: params.customerText,
+        aiSuggestedReply: params.aiReplyText,
+      });
+
+    this.chatsGateway.emitNewMessage(params.workspaceId, {
+      conversationId: params.conversationId,
+      message: customerMsg,
+      suggestedReply: params.aiReplyText,
+    });
+    this.chatsGateway.emitConversationUpdated(
+      params.workspaceId,
+      updatedConversation,
+    );
 
     return {
       mode: 'CO_PILOT',
-      conversationId: conversation.id,
+      conversationId: params.conversationId,
       customerMessage: customerMsg,
-      suggestedReply: aiReplyText,
-      sources: aiResult.sources,
+      suggestedReply: params.aiReplyText,
+      sources: params.sources,
     };
   }
 }
