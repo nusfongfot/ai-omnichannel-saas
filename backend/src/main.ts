@@ -10,6 +10,8 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     instrument: ObserveInstrument,
   });
+  app.setGlobalPrefix('api/v1');
+  
   const config = new DocumentBuilder()
     .setTitle('AI Omnichannel SaaS API')
     .setDescription('API สำหรับระบบจัดการแชทและรีวิวอัจฉริยะ')
