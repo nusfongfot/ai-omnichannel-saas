@@ -1,11 +1,18 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { WorkspaceRepository } from './workspace.repository';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class WorkspacesService {
-  constructor(private readonly workspaceRepo: WorkspaceRepository) {}
+  constructor(
+    private readonly workspaceRepo: WorkspaceRepository,
+    private readonly billingService: BillingService,
+  ) {}
 
   async createDefaultForUser(userId: string, userName: string) {
+    // ตรวจสอบโควตาจำนวนร้านค้าตามแพ็กเกจก่อนสร้าง
+    await this.billingService.validateCanCreateWorkspace(userId);
+
     return this.workspaceRepo.createWithOwner({
       userId,
       name: `ร้านของ ${userName}`,
