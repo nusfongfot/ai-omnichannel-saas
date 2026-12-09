@@ -207,7 +207,7 @@ export class ChatsService {
       conv.channel.platform === 'FACEBOOK' ||
       conv.channel.platform === 'INSTAGRAM'
     ) {
-      await this.sendAdminMessage(
+      await this.sendToFacebookIgPlatform(
         conv.channel.accessToken,
         conv.customerExternalId,
         content,
@@ -282,9 +282,9 @@ export class ChatsService {
       history,
     );
     const aiReplyText = aiResult.answer || 'ขออภัยค่ะ แอดมินขอตรวจสอบข้อมูลสักครู่นะคะ';
-
+    const canAutoPilot = conversation.isAutoPilot && creditCheck.allowAutoPilot;
     // แยกการทำงานตามโหมดของห้องแชท
-    if (conversation.isAutoPilot) {
+    if (canAutoPilot) {
       return this.processAutoPilotReply({
         workspaceId,
         channel,
