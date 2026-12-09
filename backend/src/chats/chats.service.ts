@@ -13,6 +13,7 @@ import {
 } from './dto/chat.dto';
 import { ChatsGateway } from './chats.gateway';
 import { messagingApi } from '@line/bot-sdk';
+import { BillingService } from '../billing/billing.service';
 
 interface AutoPilotReplyParams {
   workspaceId: string;
@@ -41,6 +42,7 @@ export class ChatsService {
     private readonly chatRepo: ChatRepository,
     private readonly knowledgeService: KnowledgeService,
     private readonly chatsGateway: ChatsGateway,
+    private readonly billingService: BillingService,
   ) {}
 
   private async findConversation(conversationId: string, workspaceId: string) {
@@ -255,10 +257,25 @@ export class ChatsService {
       defaultAutoPilot: channel.isAutoReply,
     });
 
+    const creditCheck = await this.billingService.consumeWorkspaceCredit(
+      workspaceId,
+      1,
+    );
+
+    if (!creditCheck.allowed) {
+      return this.processManualOnlyFallback({
+        workspaceId,
+        conversationId: conversation.id,
+        customerText: dto.text,
+        reason: creditCheck.reason,
+      });
+    }
+
     const history = await this.chatRepo.getRecentHistoryForAI(
       conversation.id,
       8,
     );
+    
     const aiResult = await this.knowledgeService.askKnowledge(
       workspaceId,
       dto.text,
@@ -369,6 +386,35 @@ export class ChatsService {
       customerMessage: customerMsg,
       suggestedReply: params.aiReplyText,
       sources: params.sources,
+    };
+  }
+
+  private async processManualOnlyFallback(params: {
+    workspaceId: string;
+    conversationId: string;
+    customerText: string;
+    reason?: string;
+  }) {
+    const { workspaceId, conversationId, customerText, reason } = params;
+
+    const { message: customerMsg, updatedConversation } =
+      await this.chatRepo.createMessage({
+        conversationId,
+        senderType: 'CUSTOMER',
+        content: customerText,
+      });
+
+    this.chatsGateway.emitNewMessage(workspaceId, {
+      conversationId,
+      message: customerMsg,
+    });
+    this.chatsGateway.emitConversationUpdated(workspaceId, updatedConversation);
+
+    return {
+      mode: 'MANUAL_ONLY',
+      reason,
+      conversationId,
+      customerMessage: customerMsg,
     };
   }
 }
