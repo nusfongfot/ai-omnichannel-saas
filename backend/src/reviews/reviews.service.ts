@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,6 +9,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { ReviewRepository } from './review.repository';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { CreateReviewDto, QueryReviewDto } from './dto/review.dto';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class ReviewsService {
@@ -19,6 +21,7 @@ export class ReviewsService {
   constructor(
     private readonly reviewRepo: ReviewRepository,
     private readonly workspacesService: WorkspacesService,
+    private readonly billingService: BillingService,
   ) {}
 
   private async analyzeWithGemini(
@@ -104,6 +107,13 @@ export class ReviewsService {
   async createAndAnalyze(workspaceId: string, dto: CreateReviewDto) {
     const workspace =
       await this.workspacesService.getWorkspaceById(workspaceId);
+    const creditCheck = await this.billingService.consumeWorkspaceCredit(
+      workspaceId,
+      1,
+    );
+    if (!creditCheck.allowed) {
+      throw new ForbiddenException(creditCheck.reason);
+    }
 
     const analysis = await this.analyzeWithGemini(
       dto.content,
@@ -132,6 +142,14 @@ export class ReviewsService {
     const review = await this.reviewRepo.findOne({ id: reviewId, workspaceId });
     if (!review) {
       throw new NotFoundException('ไม่พบรีวิวนี้ในร้านค้าของคุณ');
+    }
+
+    const creditCheck = await this.billingService.consumeWorkspaceCredit(
+      workspaceId,
+      1,
+    );
+    if (!creditCheck.allowed) {
+      throw new ForbiddenException(creditCheck.reason);
     }
 
     const workspace =
