@@ -10,6 +10,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { KnowledgeModule } from './knowledge/knowledge.module';
 import { ChatsModule } from './chats/chats.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
+import { BillingModule } from './billing/billing.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -31,6 +32,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     KnowledgeModule,
     ChatsModule,
     WebhooksModule,
+    BillingModule,
   ],
   controllers: [AppController],
   providers: [AppService],
