@@ -108,7 +108,6 @@ export class BillingService {
       };
     }
 
-    // หักเครดิต
     await this.billingRepo.decrementCredits(ownerId, amount);
 
     return {
