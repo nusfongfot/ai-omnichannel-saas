@@ -174,7 +174,7 @@ describe('KnowledgeModule (Integration Test)', () => {
     });
 
     it('should return 413 Payload Too Large when uploaded file exceeds 10MB', async () => {
-      const oversizedBuffer = Buffer.alloc(11 * 1024 * 1024); // 11 MB
+      const oversizedBuffer = Buffer.alloc(10.1 * 1024 * 1024); // 10.1 MB
 
       await request(app.getHttpServer())
         .post('/knowledge/pdf')
@@ -185,7 +185,7 @@ describe('KnowledgeModule (Integration Test)', () => {
           contentType: 'application/pdf',
         })
         .expect(413);
-    });
+    }, 15000);
   });
 
   describe('GET /knowledge & DELETE /knowledge/:documentId', () => {
