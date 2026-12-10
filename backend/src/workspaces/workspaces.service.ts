@@ -23,6 +23,7 @@ export class WorkspacesService {
     userId: string,
     data: { name: string; businessType?: string; tonePrompt?: string },
   ) {
+    await this.billingService.validateCanCreateWorkspace(userId);
     return this.workspaceRepo.createWithOwner({
       userId,
       ...data,
