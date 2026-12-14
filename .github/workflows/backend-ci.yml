@@ -48,6 +48,7 @@ jobs:
           JWT_SECRET: 'ci-test-jwt-secret'
           GEMINI_API_KEY: 'ci-test-gemini-key'
           FACEBOOK_VERIFY_TOKEN: 'ci-test-fb-token'
+          DATABASE_URL: 'postgresql://dummy:dummy@localhost:5432/dummy'
         run: npm run test:e2e
 
       - name: 7. Build Production Bundle
