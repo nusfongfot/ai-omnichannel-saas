@@ -1,0 +1,54 @@
+name: Backend CI (Build & Automated Tests)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+
+jobs:
+  test-and-build:
+    name: Run Unit & Integration Tests + Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: 3. Install Dependencies
+        run: npm ci
+
+      - name: 4. Generate Prisma Client
+        run: npx prisma generate
+
+      - name: 5. Run Unit Tests
+        env:
+          JWT_SECRET: 'ci-test-jwt-secret'
+          GEMINI_API_KEY: 'ci-test-gemini-key'
+        run: npm test
+
+      - name: 6. Run Integration (E2E) Tests
+        env:
+          JWT_SECRET: 'ci-test-jwt-secret'
+          GEMINI_API_KEY: 'ci-test-gemini-key'
+          FACEBOOK_VERIFY_TOKEN: 'ci-test-fb-token'
+        run: npm run test:e2e
+
+      - name: 7. Build Production Bundle
+        run: npm run build

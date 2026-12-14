@@ -9,10 +9,10 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     instrument: ObserveInstrument,
-    rawBody: true
+    rawBody: true,
   });
   app.setGlobalPrefix('api/v1');
-  
+
   const config = new DocumentBuilder()
     .setTitle('AI Omnichannel SaaS API')
     .setDescription('API สำหรับระบบจัดการแชทและรีวิวอัจฉริยะ')
@@ -24,7 +24,9 @@ async function bootstrap() {
   SwaggerModule.setup('api/v1', app, document);
 
   app.enableCors({
-    origin: process.env.FRONTEND_BASE_URL,
+    origin: process.env.FRONTEND_BASE_URL
+      ? [process.env.FRONTEND_BASE_URL, 'http://localhost:3000']
+      : true,
     credentials: true,
   });
   app.useGlobalPipes(
@@ -39,6 +41,7 @@ async function bootstrap() {
 
   app.useGlobalInterceptors(new TransformInterceptor());
   app.useGlobalFilters(new AllExceptionsFilter());
-  await app.listen(process.env.PORT ?? 3000);
+  const port = process.env.PORT || 5000;
+  await app.listen(port, '0.0.0.0');
 }
 void bootstrap();
