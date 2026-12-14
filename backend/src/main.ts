@@ -11,7 +11,7 @@ async function bootstrap() {
     instrument: ObserveInstrument,
     rawBody: true,
   });
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1/docs');
 
   const config = new DocumentBuilder()
     .setTitle('AI Omnichannel SaaS API')
