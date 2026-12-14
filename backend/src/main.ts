@@ -11,7 +11,7 @@ async function bootstrap() {
     instrument: ObserveInstrument,
     rawBody: true,
   });
-  app.setGlobalPrefix('api/v1/docs');
+  app.setGlobalPrefix('api/v1');
 
   const config = new DocumentBuilder()
     .setTitle('AI Omnichannel SaaS API')
@@ -21,7 +21,7 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, config);
 
-  SwaggerModule.setup('api/v1', app, document);
+  SwaggerModule.setup('api/v1/docs', app, document);
 
   app.enableCors({
     origin: process.env.FRONTEND_BASE_URL
