@@ -1,0 +1,17 @@
+FROM node:24-alpine
+WORKDIR /app
+
+# ติดตั้ง OpenSSL สำหรับ Prisma
+RUN apk add --no-cache openssl
+
+COPY package*.json ./
+COPY prisma ./prisma/
+
+RUN npm install && npx prisma generate
+
+COPY . .
+
+EXPOSE 5000
+
+# รันโหมดพัฒนา (Hot-Reload)
+CMD ["npm", "run", "start:dev"]
