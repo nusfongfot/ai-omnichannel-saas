@@ -80,4 +80,4 @@ npm run start:dev
 ```
 
 ### 4. ทดสอบ API ผ่าน Swagger UI
-เปิดเบราว์เซอร์ไปที่: `http://localhost:5000/api/v1`
+เปิดเบราว์เซอร์ไปที่: `https://ai-omnichannel-saas.onrender.com/api/v1/docs` (ต้องรอ service ตื่น ประมาณ 1 นาที)
